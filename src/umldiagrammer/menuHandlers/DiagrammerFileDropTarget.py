@@ -27,7 +27,7 @@ from umldiagrammer.DiagrammerTypes import APPLICATION_FRAME_ID
 from umldiagrammer.pubsubengine.IAppPubSubEngine import IAppPubSubEngine
 from umldiagrammer.pubsubengine.MessageType import MessageType
 
-FileNames = NewType('FileNames', List[str])
+FileNames = List[str]
 
 
 class DiagrammerFileDropTarget(FileDropTarget):
@@ -50,8 +50,8 @@ class DiagrammerFileDropTarget(FileDropTarget):
             filenames:   List of strings which are the full path names of the dropped files
         """
 
-        badFileNameList: FileNames = FileNames([])
-        fileNameList:    FileNames = FileNames([])
+        badFileNameList: FileNames = []
+        fileNameList:    FileNames = []
 
         for fileName in filenames:
             self.logger.info(f'You dropped: {fileName}')

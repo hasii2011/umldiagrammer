@@ -55,6 +55,7 @@ from umlextensions.ExtensionsTypes import FrameSize
 from umldiagrammer.DiagrammerTypes import APPLICATION_FRAME_ID
 from umldiagrammer.DiagrammerTypes import NOTEBOOK_ID
 from umldiagrammer.DiagrammerTypes import EDIT_MENU_HANDLER_ID
+from umldiagrammer.DiagrammerTypes import ACTION_SUPERVISOR_ID
 from umldiagrammer.DiagrammerTypes import UmlLinkGenre
 from umldiagrammer.DiagrammerTypes import UmlShapeGenre
 
@@ -184,6 +185,10 @@ class UmlNotebook(Notebook):
         self._appPubSubEngine.sendMessage(messageType=MessageType.ACTIVE_DOCUMENT_CHANGED,
                                           uniqueId=EDIT_MENU_HANDLER_ID,
                                           activeFrameId=frameId
+                                          )
+        self._appPubSubEngine.sendMessage(messageType=MessageType.ACTIVE_DOCUMENT_CHANGED,
+                                          uniqueId=ACTION_SUPERVISOR_ID,
+                                          activeFrame=projectPanel.currentFrame
                                           )
 
     def _frameModifiedListener(self, modifiedFrameId: FrameId):     # noqa
@@ -418,37 +423,36 @@ class UmlNotebook(Notebook):
 
     def _wiggleShapesListener(self):
         """
-        This is a hack work around to simulate moving the shapes so
-        that the links are visible.
-        I tried refresh, redraw, and .DrawLinks;  None of it worked
-
-
-        So much of a hack that it depends on the umlshapes diagram option
-        .snapToGrid to be True
+        Redraw and refresh shapes on the current active diagram frame.
         """
         from umlshapes.frames.UmlFrame import UmlFrame
-        from umlshapes.ShapeTypes import UmlShapes
-        from umlshapes.types.UmlPosition import UmlPosition
-        from umlshapes.UmlBaseEventHandler import UmlBaseEventHandler
 
         projectPanel: UmlProjectPanel = self._currentProjectPanel
         currentFrame: UmlFrame        = projectPanel.currentFrame
 
-        umlShapes: UmlShapes = currentFrame.umlShapes
+        currentFrame.redrawShapes()
+        currentFrame.refresh()
 
-        for shape in umlShapes:
+    def _selectUmlShapesListener(self):
+        """
+        Select all UML shapes and links on the current diagram frame, then redraw.
+        """
+        from typing import Iterable
+        from umlshapes.frames.UmlFrame import UmlFrame
 
-            if isinstance(shape, UmlShapeGenre) is True:
+        projectPanel: UmlProjectPanel = self._currentProjectPanel
+        currentFrame: UmlFrame        = projectPanel.currentFrame
 
-                umlShape: UmlShapeGenre = cast(UmlShapeGenre, shape)
+        shapes: Iterable = currentFrame.umlDiagram.shapes
 
-                oldPosition: UmlPosition = umlShape.position
-                newPosition: UmlPosition = UmlPosition(x=oldPosition.x + 10, y=oldPosition.y + 10)
+        for s in shapes:
+            if isinstance(s, UmlShapeGenre) is True:
+                s.Select(True)
+            elif isinstance(s, UmlLinkGenre) is True:
+                s.Select(True)
 
-                eventHandler: UmlBaseEventHandler = umlShape.GetEventHandler()
-
-                eventHandler.OnDragLeft(draw=True, x=newPosition.x, y=newPosition.y)
-                eventHandler.OnDragLeft(draw=True, x=oldPosition.x, y=oldPosition.y)
+        currentFrame.redrawShapes()
+        currentFrame.refresh()
 
     def _getShapBoundariesListener(self, callback: ObjectBoundaryCallback):
 
@@ -558,6 +562,7 @@ class UmlNotebook(Notebook):
         self._extensionsPubSub.subscribe(messageType=ExtensionsMessageType.EXTENSION_MODIFIED_PROJECT, listener=self._extensionModifiedProjectListener)
         self._extensionsPubSub.subscribe(messageType=ExtensionsMessageType.REFRESH_FRAME,              listener=self._refreshFrameListener)
         self._extensionsPubSub.subscribe(messageType=ExtensionsMessageType.WIGGLE_SHAPES,              listener=self._wiggleShapesListener)
+        self._extensionsPubSub.subscribe(messageType=ExtensionsMessageType.SELECT_UML_SHAPES,          listener=self._selectUmlShapesListener)
 
         self._extensionsPubSub.subscribe(ExtensionsMessageType.GET_SHAPE_BOUNDARIES,    listener=self._getShapBoundariesListener)
         self._extensionsPubSub.subscribe(ExtensionsMessageType.DELETE_LINK,             listener=self._deleteLinkListener)

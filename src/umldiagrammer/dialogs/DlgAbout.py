@@ -26,6 +26,7 @@ from wx import Window
 from wx import StaticText
 from wx import StaticLine
 from wx import CommandEvent
+from wx import CloseEvent
 from wx import StaticBitmap
 from wx import DefaultPosition
 
@@ -83,7 +84,7 @@ class DlgAbout(SizedDialog):
             self.SetBackgroundColour(WHITE)
 
         self.Bind(EVT_BUTTON, self._onOk, id=ID_OK)
-        self.Bind(EVT_CLOSE,  self._onOk)
+        self.Bind(EVT_CLOSE,  self._onClose)
 
         # a little trick to make sure that you can't resize the dialog to
         # less screen space than the controls need
@@ -94,6 +95,13 @@ class DlgAbout(SizedDialog):
     def _onOk(self, _event: CommandEvent):
         """
         Handle user click on the OK button
+        """
+        self.EndModal(OK)
+
+    # noinspection PyUnusedLocal
+    def _onClose(self, _event: CloseEvent):
+        """
+        Handle dialog close event
         """
         self.EndModal(OK)
 

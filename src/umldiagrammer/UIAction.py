@@ -24,13 +24,25 @@ class UIAction(Enum):
     DESTINATION_COMPOSITION_LINK = 'DestinationCompositionLink'
     DESTINATION_ASSOCIATION_LINK = 'DestinationAssociationLink'
     DESTINATION_NOTE_LINK        = 'DestinationNoteLink'
-    NEW_SD_INSTANCE              = 'NewSDInstance'
-    NEW_SD_MESSAGE               = 'NewSDMessage'
-    DESTINATION_SD_MESSAGE       = 'DestinationSDMessage'
-    NO_ACTION                    = 'NoAction'
 
-    def __str__(self):
+    NEW_SD_INSTANCE          = 'NewSDInstance'
+    NEW_SD_MESSAGE           = 'NewSDMessage'
+    NEW_SD_MSG_SYNCHRONOUS   = 'NewSDMsgSynchronous'
+    NEW_SD_MSG_ASYNCHRONOUS  = 'NewSDMsgAsynchronous'
+    NEW_SD_MSG_RETURN        = 'NewSDMsgReturn'
+    NEW_SD_MSG_LOST          = 'NewSDMsgLost'
+    NEW_SD_MSG_FOUND         = 'NewSDMsgFound'
+    NEW_SD_FRAGMENT_LOOP     = 'NewSDFragmentLoop'
+    NEW_SD_FRAGMENT_ALT      = 'NewSDFragmentAlt'
+    NEW_SD_FRAGMENT_OPT      = 'NewSDFragmentOpt'
+    NEW_SD_FRAGMENT_PAR      = 'NewSDFragmentPar'
+    NEW_SD_FRAGMENT_BREAK    = 'NewSDFragmentBreak'
+    NEW_SD_FRAGMENT_CRITICAL = 'NewSDFragmentCritical'
+    DESTINATION_SD_MESSAGE   = 'DestinationSDMessage'
+    NO_ACTION                = 'NoAction'
+
+    def __str__(self) -> str:
         return str(self.name)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self.name

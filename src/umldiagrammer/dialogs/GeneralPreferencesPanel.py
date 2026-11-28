@@ -48,6 +48,7 @@ class ControlData:
     initialValue: bool     = False
     instanceVar:  CheckBox = cast(CheckBox, None)
     wxId:         int      = 0
+    tooltip:      str      = ''
 
 
 class GeneralPreferencesPanel(BasePreferencesPanel):
@@ -60,6 +61,7 @@ class GeneralPreferencesPanel(BasePreferencesPanel):
     AUTO_RESIZE_ID:               int = wxNewIdRef()
     TOOLBAR_ICON_SIZE_ID:         int = wxNewIdRef()
     LOAD_LAST_OPENED_PROJECT_ID:  int = wxNewIdRef()
+    STICKY_SD_CREATION_ID:        int = wxNewIdRef()
 
     def __init__(self, parent: Window, appPubSubEngine: IAppPubSubEngine):
         super().__init__(parent)
@@ -79,8 +81,14 @@ class GeneralPreferencesPanel(BasePreferencesPanel):
         p: DiagrammerPreferences = self._preferences
         self._controlData = [
             # ControlData(label='&Full Screen on startup',   initialValue=p.fullScreen,             wxId=GeneralPreferencesPanel.MAXIMIZE_ID),
-            ControlData(label='&Resize classes on edit',   initialValue=p.autoResizeShapesOnEdit, wxId=GeneralPreferencesPanel.AUTO_RESIZE_ID),
-            ControlData(label='Load Last &Opened Project', initialValue=p.loadLastOpenedProject,  wxId=GeneralPreferencesPanel.LOAD_LAST_OPENED_PROJECT_ID),
+            ControlData(label='&Resize classes on edit',       initialValue=p.autoResizeShapesOnEdit, wxId=GeneralPreferencesPanel.AUTO_RESIZE_ID),
+            ControlData(label='Load Last &Opened Project',     initialValue=p.loadLastOpenedProject,  wxId=GeneralPreferencesPanel.LOAD_LAST_OPENED_PROJECT_ID),
+            ControlData(
+                label='&Sticky Sequence Diagram Mode',
+                initialValue=p.stickySDCreation,
+                wxId=GeneralPreferencesPanel.STICKY_SD_CREATION_ID,
+                tooltip='Keep the Sequence Diagram message or combined fragment tool active after each placement; uncheck to return to the selection tool automatically.'
+            ),
         ]
 
         self._layoutWindow(sizedPanel=self)
@@ -128,6 +136,8 @@ class GeneralPreferencesPanel(BasePreferencesPanel):
             control: ControlData = cd
             control.instanceVar = CheckBox(trueFalsePanel, id=control.wxId, label=control.label)
             control.instanceVar.SetValue(control.initialValue)
+            if control.tooltip != '':
+                control.instanceVar.SetToolTip(control.tooltip)
             parentPanel.Bind(EVT_CHECKBOX, self._onTrueFalsePreferenceChanged, control.instanceVar)
 
         trueFalsePanel.SetSizerType('Vertical')
@@ -248,6 +258,8 @@ class GeneralPreferencesPanel(BasePreferencesPanel):
                     p.toolBarIconSize = ToolBarIconSize.SMALL
             case GeneralPreferencesPanel.LOAD_LAST_OPENED_PROJECT_ID:
                 p.loadLastOpenedProject = newValue
+            case GeneralPreferencesPanel.STICKY_SD_CREATION_ID:
+                p.stickySDCreation = newValue
 
     def _onFileHistoryPathPrefChanged(self, event: CommandEvent):
 

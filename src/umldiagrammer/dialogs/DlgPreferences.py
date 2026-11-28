@@ -42,7 +42,7 @@ from umldiagrammer.preferences.DiagrammerPreferences import DiagrammerPreference
 
 from umlextensions.ui.preferences.ExtensionsPreferencesPage import ExtensionsPreferencesPage as ExtensionsPreferencesPanel
 
-DIALOG_SIZE = Size(width=500, height=620)
+DIALOG_SIZE: Size = Size(width=500, height=700)
 
 
 class DlgPreferences(SizedDialog):

@@ -1,4 +1,5 @@
 
+from typing import TYPE_CHECKING
 from abc import ABC
 from abc import ABCMeta
 from abc import abstractmethod
@@ -11,16 +12,24 @@ from wx.lib.sized_controls import SizedPanel
 
 from umldiagrammer.preferences.DiagrammerPreferences import DiagrammerPreferences
 
+if TYPE_CHECKING:
+    from wx.siplib import wrappertype
+else:
+    # noinspection SpellCheckingInspection
+    wrappertype = type(Window)
 
-class MyMetaBasePreferencesPage(ABCMeta, type(SizedPanel)):        # type: ignore
+
+class WxABCMeta(ABCMeta, wrappertype):
     """
-    I have no idea why this works:
-    https://stackoverflow.com/questions/66591752/metaclass-conflict-when-trying-to-create-a-python-abstract-class-that-also-subcl
+    Combined metaclass for abstract wxPython widget subclasses.
+
+    Resolves the metaclass conflict between abc.ABCMeta and wxPython's
+    SIP wrappertype metaclass.
     """
     pass
 
 
-class BasePreferencesPanel(SizedPanel, ABC, metaclass=MyMetaBasePreferencesPage):
+class BasePreferencesPanel(SizedPanel, ABC, metaclass=WxABCMeta):
 
     def __init__(self, parent: Window, style: int = BORDER_DEFAULT):
 

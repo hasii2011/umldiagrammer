@@ -19,6 +19,7 @@ class DiagrammerPreferences:
     fileHistoryDisplay: ProjectHistoryDisplayType
     saveOnlyWritesCompressed: bool
     displayProjectExtension: bool
+    stickySDCreation: bool
     fullScreen: bool
     startupSize: Dimensions
     centerAppOnStartup: bool

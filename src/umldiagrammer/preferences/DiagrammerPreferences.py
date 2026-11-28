@@ -48,6 +48,7 @@ SECTION_GENERAL: ValueDescriptions = ValueDescriptions(
         KeyName('saveOnlyWritesCompressed'): ValueDescription(defaultValue='True', deserializer=SecureConversions.secureBoolean),
 
         KeyName('displayProjectExtension'): ValueDescription(defaultValue='False', deserializer=SecureConversions.secureBoolean),
+        KeyName('stickySDCreation'):        ValueDescription(defaultValue='True',  deserializer=SecureConversions.secureBoolean),
 
     }
 )

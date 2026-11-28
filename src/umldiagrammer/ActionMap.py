@@ -27,6 +27,18 @@ ActionMap: Dict[int, UIAction] = {
     UIIdentifiers.ID_ACTOR:                    UIAction.NEW_ACTOR,
     UIIdentifiers.ID_TEXT:                     UIAction.NEW_TEXT,
     UIIdentifiers.ID_USECASE:                  UIAction.NEW_USECASE,
+
     UIIdentifiers.ID_SD_INSTANCE:              UIAction.NEW_SD_INSTANCE,
     UIIdentifiers.ID_SD_MESSAGE:               UIAction.NEW_SD_MESSAGE,
+    UIIdentifiers.ID_SD_MSG_SYNCHRONOUS:       UIAction.NEW_SD_MSG_SYNCHRONOUS,
+    UIIdentifiers.ID_SD_MSG_ASYNCHRONOUS:      UIAction.NEW_SD_MSG_ASYNCHRONOUS,
+    UIIdentifiers.ID_SD_MSG_RETURN:            UIAction.NEW_SD_MSG_RETURN,
+    UIIdentifiers.ID_SD_MSG_LOST:              UIAction.NEW_SD_MSG_LOST,
+    UIIdentifiers.ID_SD_MSG_FOUND:             UIAction.NEW_SD_MSG_FOUND,
+    UIIdentifiers.ID_SD_FRAGMENT_LOOP:         UIAction.NEW_SD_FRAGMENT_LOOP,
+    UIIdentifiers.ID_SD_FRAGMENT_ALT:          UIAction.NEW_SD_FRAGMENT_ALT,
+    UIIdentifiers.ID_SD_FRAGMENT_OPT:          UIAction.NEW_SD_FRAGMENT_OPT,
+    UIIdentifiers.ID_SD_FRAGMENT_PAR:          UIAction.NEW_SD_FRAGMENT_PAR,
+    UIIdentifiers.ID_SD_FRAGMENT_BREAK:        UIAction.NEW_SD_FRAGMENT_BREAK,
+    UIIdentifiers.ID_SD_FRAGMENT_CRITICAL:     UIAction.NEW_SD_FRAGMENT_CRITICAL,
 }

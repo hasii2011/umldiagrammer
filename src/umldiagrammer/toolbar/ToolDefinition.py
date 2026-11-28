@@ -56,3 +56,7 @@ class ToolDefinition:
     """
     True if the tool can be toggled
     """
+    hasDropDown: bool = False
+    """
+    True if the tool renders a split-button dropdown chevron on AuiToolBar
+    """

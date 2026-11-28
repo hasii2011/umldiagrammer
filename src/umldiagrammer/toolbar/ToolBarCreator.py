@@ -7,6 +7,7 @@ from typing import Callable
 from logging import Logger
 from logging import getLogger
 
+from wx import EVT_MENU
 from wx import EVT_TOOL
 from wx import ID_REDO
 from wx import ID_UNDO
@@ -28,10 +29,16 @@ from wx.aui import AUI_TB_DEFAULT_STYLE
 from wx.aui import AUI_TB_OVERFLOW
 from wx.aui import AUI_TB_VERTICAL
 from wx.aui import EVT_AUITOOLBAR_OVERFLOW_CLICK
+from wx.aui import EVT_AUITOOLBAR_TOOL_DROPDOWN
 
 from wx.lib.sized_controls import SizedFrame
 from wx.lib.sized_controls import SizedPanel
 
+from umldiagrammer.SequenceDiagramMenuHandler import SD_DROPDOWN_TOOL_IDS
+from umldiagrammer.SequenceDiagramMenuHandler import buildSDDropDownMenu
+from umldiagrammer.SequenceDiagramMenuHandler import formatSDToolTooltip
+from umldiagrammer.UIAction import UIAction
+from umldiagrammer.actionsupervisor.ActionSupervisor import ActionSupervisor
 from umldiagrammer.menuHandlers.EditMenuHandler import EditMenuHandler
 from umldiagrammer.menuHandlers.FileMenuHandler import FileMenuHandler
 from umldiagrammer.preferences.DiagrammerPreferences import DiagrammerPreferences
@@ -47,7 +54,7 @@ from umldiagrammer.UIIdentifiers import UIIdentifiers
 from umldiagrammer.UIIdentifiers import UIIdentifiers as UID
 
 
-NO_TOOL_DEFINITION = cast(ToolDefinition, None)
+NO_TOOL_DEFINITION: ToolDefinition = cast(ToolDefinition, None)
 
 TOOL_BAR_IDs: List[int] = [
     UID.ID_ARROW,
@@ -64,13 +71,21 @@ TOOL_BAR_IDs: List[int] = [
 
 
 class ToolBarCreator:
-    def __init__(self, appFrame: SizedFrame, fileMenuHandler: FileMenuHandler, editMenuHandler: EditMenuHandler, newActionCallback: Callable):
+    def __init__(
+        self,
+        appFrame: SizedFrame,
+        fileMenuHandler: FileMenuHandler,
+        editMenuHandler: EditMenuHandler,
+        newActionCallback: Callable,
+        actionSupervisor: ActionSupervisor
+    ):
 
         self._appFrame: SizedFrame = appFrame
 
-        self._fileMenuHandler:   FileMenuHandler = fileMenuHandler
-        self._editMenuHandler:   EditMenuHandler = editMenuHandler
-        self._newActionCallback: Callable        = newActionCallback
+        self._fileMenuHandler:   FileMenuHandler  = fileMenuHandler
+        self._editMenuHandler:   EditMenuHandler  = editMenuHandler
+        self._newActionCallback: Callable         = newActionCallback
+        self._actionSupervisor:  ActionSupervisor = actionSupervisor
 
         self.logger: Logger = getLogger(__name__)
 
@@ -95,6 +110,7 @@ class ToolBarCreator:
 
         self._toolDefinitionsById: Dict[int, ToolDefinition] = {}
         self._toolBar.Bind(EVT_AUITOOLBAR_OVERFLOW_CLICK, self._onOverflowClick)
+        self._toolBar.Bind(EVT_AUITOOLBAR_TOOL_DROPDOWN, self._onSDToolDropDown, id=UIIdentifiers.ID_SD_MESSAGE)
 
         self._toolBarIcons: ToolBarIcons = ToolBarIcons()
 
@@ -125,6 +141,7 @@ class ToolBarCreator:
         self._createElementTools()
         self._createRelationshipTools()
         self._populateToolBar()
+        self._bindSDDropDownMenuIds()
 
     @property
     def toolBar(self) -> AuiToolBar:
@@ -133,6 +150,11 @@ class ToolBarCreator:
     @property
     def toolBarIds(self) -> List[int]:
         return TOOL_BAR_IDs
+
+    def updateSDToolTooltip(self, action: UIAction):
+
+        tooltipText: str = formatSDToolTooltip(action=action)
+        self._toolBar.SetToolShortHelp(UIIdentifiers.ID_SD_MESSAGE, tooltipText)
 
     def disableToolBar(self):
         self._enableToolBar(enable=False)
@@ -157,7 +179,7 @@ class ToolBarCreator:
             )
 
         self._toolOpenProject = ToolDefinition(
-            id="diagrammer-open-project",
+            id='diagrammer-open-project',
             image=toolBarIcons.getIcon(IconName.OPEN_PROJECT),
             caption='Open Project',
             tooltip='Open diagrammer project',
@@ -198,8 +220,8 @@ class ToolBarCreator:
         self._toolNewSequenceDiagram = ToolDefinition(
             id='diagrammer-new-sequence-diagram',
             image=toolBarIcons.getIcon(IconName.NEW_SEQUENCE_DIAGRAM),
-            caption='New Class Diagram',
-            tooltip='Create an sequence diagram',
+            caption='New Sequence Diagram',
+            tooltip='Create a sequence diagram',
             toolGroup=ToolGroup.Menu,
             actionCallback=self._fileMenuHandler.onNewSequenceDiagram,
             wxID=UIIdentifiers.ID_MENU_FILE_NEW_SEQUENCE_DIAGRAM
@@ -208,8 +230,8 @@ class ToolBarCreator:
         self._toolUndo = ToolDefinition(
             id='diagrammer-undo',
             image=toolBarIcons.getIcon(IconName.UNDO),
-            caption="Undo",
-            tooltip="Undo the last action",
+            caption='Undo',
+            tooltip='Undo the last action',
             toolGroup=ToolGroup.Menu,
             actionCallback=self._editMenuHandler.onEditMenu,
             wxID=ID_UNDO
@@ -218,14 +240,12 @@ class ToolBarCreator:
         self._toolRedo = ToolDefinition(
             id='diagrammer-redo',
             image=toolBarIcons.getIcon(IconName.REDO),
-            caption="Redo",
-            tooltip="Redo the action",
+            caption='Redo',
+            tooltip='Redo the action',
             toolGroup=ToolGroup.Menu,
             actionCallback=self._editMenuHandler.onEditMenu,
             wxID=ID_REDO
         )
-
-        # actionCallback=self._fileMenuHandler.onNewProject,
 
     def _createElementTools(self):
         toolBarIcons: ToolBarIcons = self._toolBarIcons
@@ -233,8 +253,8 @@ class ToolBarCreator:
         self._toolArrow = ToolDefinition(
             id='diagrammer-arrow',
             image=toolBarIcons.getIcon(IconName.POINTER),
-            caption="Arrow",
-            tooltip="Selection tool",
+            caption='Arrow',
+            tooltip='Selection tool',
             toolGroup=ToolGroup.Tool,
             actionCallback=self._newActionCallback,
             wxID=UIIdentifiers.ID_ARROW,
@@ -277,8 +297,8 @@ class ToolBarCreator:
         self._toolNote = ToolDefinition(
             id='diagrammer-note',
             image=toolBarIcons.getIcon(IconName.NOTE),
-            caption="Note",
-            tooltip="Create a new note",
+            caption='Note',
+            tooltip='Create a new note',
             toolGroup=ToolGroup.Tool,
             actionCallback=self._newActionCallback,
             wxID=UIIdentifiers.ID_NOTE,
@@ -302,7 +322,8 @@ class ToolBarCreator:
         self._toolInheritance = ToolDefinition(
             id='diagrammer-inheritance',
             image=toolBarIcons.getIcon(IconName.INHERITANCE),
-            caption='New inheritance relation', tooltip="New inheritance relation",
+            caption='New inheritance relation',
+            tooltip='New inheritance relation',
             toolGroup=ToolGroup.Tool,
             actionCallback=self._newActionCallback,
             wxID=UIIdentifiers.ID_RELATIONSHIP_INHERITANCE,
@@ -345,8 +366,8 @@ class ToolBarCreator:
         self._toolAssociation = ToolDefinition(
             id='umldiagrammer-association',
             image=toolBarIcons.getIcon(IconName.ASSOCIATION),
-            caption="New association relation",
-            tooltip="New association relation",
+            caption='New association relation',
+            tooltip='New association relation',
             toolGroup=ToolGroup.Tool,
             actionCallback=self._newActionCallback,
             wxID=UIIdentifiers.ID_RELATIONSHIP_ASSOCIATION,
@@ -378,12 +399,13 @@ class ToolBarCreator:
         self._toolSDMessage = ToolDefinition(
             id='umldiagrammer-sd-message',
             image=toolBarIcons.getIcon(IconName.SEQUENCE_DIAGRAM_MESSAGE),
-            caption='New sequence diagram message object',
-            tooltip='New sequence diagram message object',
+            caption='Sequence Diagram Messages and Fragments',
+            tooltip=formatSDToolTooltip(action=UIAction.NEW_SD_MSG_SYNCHRONOUS),
             toolGroup=ToolGroup.Tool,
             actionCallback=self._newActionCallback,
             wxID=UIIdentifiers.ID_SD_MESSAGE,
-            isToggle=True
+            isToggle=False,
+            hasDropDown=True
         )
 
     def _populateToolBar(self):
@@ -402,10 +424,11 @@ class ToolBarCreator:
         ]:
 
             if tool is not None:
-                toolId:   int  = tool.wxID
-                caption:  str  = tool.caption
-                isToggle: bool = tool.isToggle
-                toolTip:  str  = tool.tooltip
+                toolId:      int  = tool.wxID
+                caption:     str  = tool.caption
+                isToggle:    bool = tool.isToggle
+                hasDropDown: bool = tool.hasDropDown
+                toolTip:     str  = tool.tooltip
 
                 bitMapBundle: BitmapBundle = tool.image
 
@@ -417,11 +440,31 @@ class ToolBarCreator:
                 AddTool(toolId, label, bitmap, short_help_string="", kind=ITEM_NORMAL) -> AuiToolBarItem
                 """
                 self._toolBar.AddTool(toolId=toolId, label=caption, bitmap=bitMapBundle, short_help_string=toolTip, kind=itemKind)
+                if hasDropDown is True:
+                    self._toolBar.SetToolDropDown(toolId, True)
 
                 self._toolDefinitionsById[toolId] = tool
                 self._appFrame.Bind(EVT_TOOL, tool.actionCallback, id=tool.wxID)
             else:
                 self._toolBar.AddSeparator()
+
+    def _bindSDDropDownMenuIds(self):
+        for sdToolId in SD_DROPDOWN_TOOL_IDS:
+            self._appFrame.Bind(EVT_MENU, self._newActionCallback, id=sdToolId)
+
+    def _onSDToolDropDown(self, event: AuiToolBarEvent):
+        """
+        Displays the Sequence Diagram message and combined fragment popup menu
+        when the split-button dropdown chevron is clicked; skips when the main
+        icon area is clicked so EVT_TOOL activates the current SD mode.
+        """
+        if event.IsDropDownClicked() is True:
+            dropdownMenu: Menu  = buildSDDropDownMenu(checkedAction=self._actionSupervisor.activeSDAction)
+            popupPoint:   Point = self._calculateOverflowPopupPoint(event)
+            self._toolBar.PopupMenu(dropdownMenu, popupPoint)
+            dropdownMenu.Destroy()
+        else:
+            event.Skip()
 
     def _setToolbarIconSize(self):
         """
@@ -483,17 +526,26 @@ class ToolBarCreator:
                     toolId: int = toolItem.GetId()
                     toolDef: ToolDefinition = self._toolDefinitionsById.get(toolId, NO_TOOL_DEFINITION)
                     if toolDef is not NO_TOOL_DEFINITION:
+                        if toolDef.hasDropDown is True:
+                            sdSubMenu:   Menu     = buildSDDropDownMenu(checkedAction=self._actionSupervisor.activeSDAction)
+                            subMenuItem: MenuItem = overflowMenu.AppendSubMenu(sdSubMenu, toolDef.caption)
+                            subMenuItem.Enable(self._toolBar.GetToolEnabled(toolId))
+                        else:
+                            menuItemKind: int
+                            if toolDef.isToggle is True:
+                                menuItemKind = ITEM_CHECK
+                            else:
+                                menuItemKind = ITEM_NORMAL
 
-                        menuItemKind: int      = ITEM_CHECK if toolDef.isToggle else ITEM_NORMAL
-                        menuItem:     MenuItem = MenuItem(overflowMenu, toolId, toolDef.caption, kind=menuItemKind)
+                            menuItem: MenuItem = MenuItem(overflowMenu, toolId, toolDef.caption, kind=menuItemKind)
 
-                        if toolDef.image.IsOk():
-                            menuItem.SetBitmap(toolDef.image)
-                        overflowMenu.Append(menuItem)
-                        if menuItemKind == ITEM_CHECK:
-                            menuItem.Check(self._toolBar.GetToolToggled(toolId))
+                            if toolDef.image.IsOk():
+                                menuItem.SetBitmap(toolDef.image)
+                            overflowMenu.Append(menuItem)
+                            if menuItemKind == ITEM_CHECK:
+                                menuItem.Check(self._toolBar.GetToolToggled(toolId))
 
-                        menuItem.Enable(self._toolBar.GetToolEnabled(toolId))
+                            menuItem.Enable(self._toolBar.GetToolEnabled(toolId))
 
         return overflowMenu
 

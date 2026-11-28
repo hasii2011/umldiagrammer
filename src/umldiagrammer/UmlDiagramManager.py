@@ -1,4 +1,6 @@
 
+from typing import Dict
+from typing import List
 from typing import cast
 
 from logging import Logger
@@ -7,14 +9,9 @@ from logging import getLogger
 from wx import Menu
 from wx import Window
 from wx import Simplebook
-
-from umlmodel.Interface import Interfaces
-
-from umlshapes.ShapeTypes import UmlShapes
+from wx.lib.ogl import Shape
 
 from umlshapes.UmlDiagram import UmlDiagram
-
-from umlshapes.types.UmlPosition import UmlPosition
 
 from umlshapes.frames.UmlFrame import UmlFrame
 from umlshapes.frames.DiagramFrame import FrameId
@@ -38,7 +35,6 @@ from umlshapes.shapes.UmlControlPoint import UmlControlPoint
 
 from umlshapes.UmlBaseEventHandler import UmlBaseEventHandler
 
-from umlshapes.links.UmlLink import UmlLink
 from umlshapes.links.UmlNoteLink import UmlNoteLink
 from umlshapes.links.UmlInterface import UmlInterface
 from umlshapes.links.UmlAssociation import UmlAssociation
@@ -55,7 +51,6 @@ from umlshapes.links.eventhandlers.UmlLollipopInterfaceEventHandler import UmlLo
 from umlshapes.preferences.UmlPreferences import UmlPreferences
 
 from umlshapes.pubsubengine.IUmlPubSubEngine import IUmlPubSubEngine
-from umlshapes.pubsubengine.UmlMessageType import UmlMessageType
 
 from umlio.IOTypes import UmlActors
 from umlio.IOTypes import UmlClasses
@@ -69,18 +64,25 @@ from umlio.IOTypes import UmlUseCases
 from umlio.IOTypes import UmlDocumentTitle
 from umlio.IOTypes import UmlLollipopInterfaces
 
-from umldiagrammer.DiagrammerTypes import APPLICATION_FRAME_ID
 from umldiagrammer.DiagrammerTypes import FrameIdMap
 from umldiagrammer.DiagrammerTypes import UmlShapeGenre
+from umldiagrammer.SequenceDiagramMenuHandler import SequenceDiagramMenuHandler
 from umldiagrammer.UniqueNameGenerator import NameList
 from umldiagrammer.UniqueNameGenerator import createUniqueName
-from umldiagrammer.data.LollipopCreationData import LollipopCreationData
+from umldiagrammer.actionsupervisor.ActionSupervisor import ActionSupervisor
 
 from umldiagrammer.preferences.DiagrammerPreferences import DiagrammerPreferences
 
 from umldiagrammer.pubsubengine.IAppPubSubEngine import IAppPubSubEngine
 from umldiagrammer.pubsubengine.IAppPubSubEngine import UniqueId
 from umldiagrammer.pubsubengine.MessageType import MessageType
+from umlshapes.sd.UmlSDInstance import UmlSDInstance
+from umlshapes.sd.UmlSDMessage import UmlSDMessage
+from umlshapes.sd.UmlSDExecution import UmlSDExecution
+from umlshapes.sd.UmlSDCombinedFragment import UmlSDCombinedFragment
+from umlshapes.sd.UmlSDLifeLine import UmlSDLifeLine
+from umlshapes.sd.SequenceDiagramLayout import SequenceDiagramLayout
+from umlshapes.sd.SequenceDiagramLayout import ISDShapesProvider
 
 # TODO:  This might belong in umlshapes
 DiagramFrameType = ClassDiagramFrame | UseCaseDiagramFrame | SequenceDiagramFrame
@@ -108,8 +110,11 @@ class UmlDiagramManager(Simplebook):
         self._appPubSubEngine: IAppPubSubEngine = appPubSubEngine
         self._umlPubSubEngine: IUmlPubSubEngine = umlPubSubEngine
         self._editMenu:        Menu             = editMenu
+        self._frameIdMap:      FrameIdMap       = FrameIdMap({})
 
-        self._frameIdMap: FrameIdMap = FrameIdMap({})
+        self._sdMenuHandlers:        Dict[FrameId, SequenceDiagramMenuHandler] = {}
+
+        self._sequenceDiagramLayout: SequenceDiagramLayout = SequenceDiagramLayout(umlPubSubEngine=self._umlPubSubEngine)
 
         # doing any effect should be an application preference
         # self.SetEffect(effect=SHOW_EFFECT_SLIDE_TO_RIGHT)               # TODO:  Should be an application preference
@@ -145,12 +150,10 @@ class UmlDiagramManager(Simplebook):
                 useCaseDiagramFrame: UseCaseDiagramFrame = page
                 umlDocument.documentType = UmlDocumentType.USE_CASE_DOCUMENT
                 umlDocument = self._toBasicUmlDocument(umlDocument=umlDocument, documentTitle=currentTitle, diagramFrame=useCaseDiagramFrame)
-                self.logger.warning('Not yet implemented')
             elif isinstance(page, SequenceDiagramFrame):
                 umlDocument.documentType = UmlDocumentType.SEQUENCE_DOCUMENT
                 sequenceDiagramFrame: SequenceDiagramFrame = page
                 umlDocument = self._toBasicUmlDocument(umlDocument=umlDocument, documentTitle=currentTitle, diagramFrame=sequenceDiagramFrame)
-                self.logger.warning('Not yet implemented')
             else:
                 assert False, 'No such frame type'
 
@@ -251,6 +254,8 @@ class UmlDiagramManager(Simplebook):
         for pageIdx in range(self.GetPageCount()):
             currentName: str = self.GetPageText(pageIdx)
             if currentName == diagramName:
+                diagramFrame: DiagramFrameType = cast(DiagramFrameType, self.GetPage(pageIdx))
+                self._sdMenuHandlers.pop(diagramFrame.id, None)
                 self.DeletePage(pageIdx)
                 self._umlDocuments.pop(UmlDocumentTitle(diagramName))
                 break
@@ -259,31 +264,6 @@ class UmlDiagramManager(Simplebook):
         for frameId, frame in self._frameIdMap.items():
             umlFrame: UmlFrame = cast(UmlFrame, frame)
             umlFrame.markFrameSaved()
-
-    def _createLollipopInterfaceListener(self,
-                                         requestingFrame:    ClassDiagramFrame,
-                                         requestingUmlClass: UmlClass,
-                                         interfaces:         Interfaces,
-                                         perimeterPoint:     UmlPosition
-                                         ):
-        """
-        Got the message from the underlying frame.  Pass it on to the application
-        so it can put the creation on the command stack
-
-        Args:
-            requestingFrame:
-            requestingUmlClass:
-            interfaces:
-            perimeterPoint:
-
-        """
-        lollipopCreationData: LollipopCreationData = LollipopCreationData(requestingFrame=requestingFrame,
-                                                                          requestingUmlClass=requestingUmlClass,
-                                                                          interfaces=interfaces,
-                                                                          perimeterPoint=perimeterPoint
-                                                                          )
-
-        self._appPubSubEngine.sendMessage(MessageType.LOLLIPOP_CREATION_REQUEST, uniqueId=APPLICATION_FRAME_ID, lollipopCreationData=lollipopCreationData)
 
     def _updateEditMenuListener(self):
         """
@@ -312,23 +292,33 @@ class UmlDiagramManager(Simplebook):
 
         Returns:  A nascent diagram frame of the appropriate type
         """
+        diagramFrame: DiagramFrameType
 
         if documentType == UmlDocumentType.CLASS_DOCUMENT:
             diagramFrame = ClassDiagramFrame(
                 parent=self,
                 umlPubSubEngine=self._umlPubSubEngine
             )
-            self._umlPubSubEngine.subscribe(UmlMessageType.CREATE_LOLLIPOP, frameId=diagramFrame.id, listener=self._createLollipopInterfaceListener)
         elif documentType == UmlDocumentType.USE_CASE_DOCUMENT:
             diagramFrame = UseCaseDiagramFrame(
                 parent=self,
                 umlPubSubEngine=self._umlPubSubEngine,
             )
         elif documentType == UmlDocumentType.SEQUENCE_DOCUMENT:
-            diagramFrame = SequenceDiagramFrame(
+            sequenceFrame: SequenceDiagramFrame = SequenceDiagramFrame(
                 parent=self,
                 umlPubSubEngine=self._umlPubSubEngine
             )
+            actionSupervisor: ActionSupervisor = ActionSupervisor(
+                appPubSubEngine=self._appPubSubEngine,
+                umlPubSubEngine=self._umlPubSubEngine
+            )
+            menuHandler: SequenceDiagramMenuHandler = SequenceDiagramMenuHandler(
+                sequenceDiagramFrame=sequenceFrame,
+                actionSupervisor=actionSupervisor
+            )
+            self._sdMenuHandlers[sequenceFrame.id] = menuHandler
+            diagramFrame = sequenceFrame
         else:
             assert False, f'Unknown UML document type: {documentType=}'
 
@@ -336,23 +326,34 @@ class UmlDiagramManager(Simplebook):
         self._appPubSubEngine.subscribe(MessageType.UPDATE_EDIT_MENU, uniqueId=cast(UniqueId, diagramFrame.id), listener=self._updateEditMenuListener)
 
         umlDiagram: UmlDiagram = diagramFrame.umlDiagram
-        if self._umlPreferences.snapToGrid is True:
-            umlDiagram.SetSnapToGrid(snap=True)
-            umlDiagram.SetGridSpacing(self._umlPreferences.backgroundGridInterval)
+        if isinstance(diagramFrame, SequenceDiagramFrame):
+            umlDiagram.SetSnapToGrid(False)
         else:
-            umlDiagram.SetSnapToGrid(snap=False)
+            if self._umlPreferences.snapToGrid is True:
+                umlDiagram.SetSnapToGrid(snap=True)
+                umlDiagram.SetGridSpacing(self._umlPreferences.backgroundGridInterval)
+            else:
+                umlDiagram.SetSnapToGrid(snap=False)
 
         return diagramFrame
 
-    def _layoutShapes(self, diagramFrame: ClassDiagramFrame | UseCaseDiagramFrame, umlDocument: UmlDocument):
+    def _layoutShapes(self, diagramFrame: DiagramFrameType, umlDocument: UmlDocument):
 
-        self._layoutClasses(diagramFrame, umlDocument.umlClasses)
-        self._layoutNotes(diagramFrame, umlDocument.umlNotes)
-        self._layoutTexts(diagramFrame, umlDocument.umlTexts)
-        self._layoutActors(diagramFrame, umlDocument.umlActors)
-        self._layoutUseCases(diagramFrame, umlDocument.umlUseCases)
-        self._layoutLinks(diagramFrame, umlDocument.umlLinks)
-        self._layoutLollipops(diagramFrame, umlDocument.umlLollipopInterfaces)
+        if isinstance(diagramFrame, ClassDiagramFrame):
+            self._layoutClasses(diagramFrame, umlDocument.umlClasses)
+            self._layoutNotes(diagramFrame, umlDocument.umlNotes)
+            self._layoutTexts(diagramFrame, umlDocument.umlTexts)
+            self._layoutLinks(diagramFrame, umlDocument.umlLinks)
+            self._layoutLollipops(diagramFrame, umlDocument.umlLollipopInterfaces)
+        elif isinstance(diagramFrame, UseCaseDiagramFrame):
+            self._layoutNotes(diagramFrame, umlDocument.umlNotes)
+            self._layoutActors(diagramFrame, umlDocument.umlActors)
+            self._layoutUseCases(diagramFrame, umlDocument.umlUseCases)
+            self._layoutLinks(diagramFrame, umlDocument.umlLinks)
+        elif isinstance(diagramFrame, SequenceDiagramFrame):
+            self._sequenceDiagramLayout.layout(diagramFrame=diagramFrame, shapesProvider=cast(ISDShapesProvider, umlDocument))
+        else:
+            assert False, f'Unknown diagram frame type: {type(diagramFrame)}'
 
     def _layoutClasses(self, diagramFrame: ClassDiagramFrame, umlClasses: UmlClasses):
         for umlClass in umlClasses:
@@ -399,7 +400,7 @@ class UmlDiagramManager(Simplebook):
 
     def _layoutLinks(self, diagramFrame: ClassDiagramFrame | UseCaseDiagramFrame, umlLinks: UmlLinks):
         for umlLink in umlLinks:
-            umlLink.umlFrame = diagramFrame
+            umlLink.umlFrame = cast(ClassDiagramFrame, diagramFrame)
             if isinstance(umlLink, UmlInheritance):
                 umlInheritance: UmlInheritance = umlLink
                 subClass  = umlInheritance.subClass
@@ -458,7 +459,7 @@ class UmlDiagramManager(Simplebook):
     def _layoutLollipops(self, diagramFrame: ClassDiagramFrame, umlLollipops: UmlLollipopInterfaces):
 
         for umlLollipop in umlLollipops:
-            umlLollipopInterface: UmlLollipopInterface = cast(UmlLollipopInterface, umlLollipop)
+            umlLollipopInterface: UmlLollipopInterface = umlLollipop
             umlLollipopInterface.umlFrame = diagramFrame
 
             self.logger.info(f'{umlLollipopInterface}')
@@ -517,7 +518,7 @@ class UmlDiagramManager(Simplebook):
 
         umlFrame: UmlFrame = cast(UmlFrame, page)
 
-        umlShapes: UmlShapes = umlFrame.umlShapes
+        umlShapes: List[Shape] = cast(List[Shape], umlFrame.umlShapes)
 
         for umlShape in umlShapes:
             # noinspection PyUnusedLocal
@@ -527,7 +528,7 @@ class UmlDiagramManager(Simplebook):
                 case UmlInheritance() | UmlInterface() | UmlAssociation() | UmlNoteLink() as umlShape:
                     umlDocument.umlLinks.append(umlShape)
                 case UmlLollipopInterface() as umlShape:
-                    umlDocument.umlLinks.append(cast(UmlLink, umlShape))  # temp cast until umlio supports UmlLollipopInterfaces
+                    umlDocument.umlLollipopInterfaces.append(umlShape)
                 case UmlNote() as umlShape:
                     umlDocument.umlNotes.append(umlShape)
                 case UmlText() as umlShape:
@@ -538,15 +539,16 @@ class UmlDiagramManager(Simplebook):
                     umlDocument.umlActors.append(umlShape)
                 case UmlControlPoint() as umlShape:
                     pass
-                # case OglSDMessage() as umlShape:  # Put here so it does not fall into OglLink
-                #     oglSDMessage: OglSDMessage = cast(OglSDMessage, umlShape)
-                #     modelId: int = oglSDMessage.object.id
-                #     oglDocument.oglSDMessages[modelId] = oglSDMessage
-                #
-                # case OglSDInstance() as umlShape:
-                #     oglSDInstance: OglSDInstance = cast(OglSDInstance, umlShape)
-                #     modelId = oglSDInstance.SDInstance.id
-                #     umlDocument.oglSDInstances[modelId] = oglSDInstance
+                case UmlSDInstance() as umlShape:
+                    umlDocument.umlSDInstances.append(umlShape)
+                case UmlSDMessage() as umlShape:
+                    umlDocument.umlSDMessages.append(umlShape)
+                case UmlSDExecution() as umlShape:
+                    umlDocument.umlSDExecutions.append(umlShape)
+                case UmlSDCombinedFragment() as umlShape:
+                    umlDocument.umlSDCombinedFragments.append(umlShape)
+                case UmlSDLifeLine():
+                    pass
                 case _:
                     self.logger.warning(f'Unknown Uml object type: {umlShape}, not saved')
 

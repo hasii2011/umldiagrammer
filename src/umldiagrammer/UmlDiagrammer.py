@@ -13,9 +13,9 @@ from json import load as jsonLoad
 
 from wx import App
 
-from codeallybasic.ResourceManager import ResourceManager
+from wx.lib.ogl import OGLInitialize
 
-from umlshapes.lib.ogl import OGLInitialize
+from codeallybasic.ResourceManager import ResourceManager
 
 from umlshapes.preferences.UmlPreferences import UmlPreferences
 
@@ -32,7 +32,6 @@ class UmlDiagrammer(App):
 
     JSON_LOGGING_CONFIG_FILENAME: str = "loggingConfiguration.json"
 
-    # noinspection SpellCheckingInspection
     PROJECT_NAME:           str = 'umldiagrammer'
     RESOURCES_PACKAGE_NAME: str = f'{PROJECT_NAME}.resources'
     RESOURCES_PATH:         str = f'{PROJECT_NAME}{osSep}resources'

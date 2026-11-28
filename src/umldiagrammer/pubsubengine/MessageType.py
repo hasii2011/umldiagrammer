@@ -17,7 +17,6 @@ class MessageType(Enum):
     ACTIVE_DOCUMENT_CHANGED        = 'Active Document Changed'
     CURRENT_PROJECT_SAVED          = 'Current Project Saved'
     PROJECT_RENAMED                = 'Project Renamed'
-    LOLLIPOP_CREATION_REQUEST      = 'Lollipop Creation Request'
     UPDATE_EDIT_MENU               = 'Update Edit Menu'
 
     CREATE_NEW_DIAGRAM    = 'Create New Diagram'

@@ -25,6 +25,7 @@ from wx import Sizer
 from wx import Menu
 from wx import MenuBar
 from wx import CommandEvent
+from wx import CloseEvent
 from wx import ActivateEvent
 from wx import WindowDestroyEvent
 
@@ -60,12 +61,14 @@ from umldiagrammer.DiagrammerTypes import DIAGRAMMER_IN_TEST_MODE
 from umldiagrammer.ProjectHistory import ProjectHistory
 from umldiagrammer.ProjectHistoryConfiguration import ProjectHistoryConfiguration
 
-from umldiagrammer.DiagrammerTypes import APPLICATION_FRAME_ID
 from umldiagrammer.DiagrammerTypes import FrameIdMap
+from umldiagrammer.DiagrammerTypes import APPLICATION_FRAME_ID
 
 from umldiagrammer.ActionMap import ActionMap
 from umldiagrammer.UIAction import UIAction
+from umldiagrammer.UIIdentifiers import UIIdentifiers
 from umldiagrammer.IApplicationRestarter import IApplicationRestarter
+from umldiagrammer.SequenceDiagramMenuHandler import SD_DROPDOWN_TOOL_IDS
 
 from umldiagrammer.UIMenuCreator import UIMenuCreator
 from umldiagrammer.UmlNotebook import UmlNotebook
@@ -73,16 +76,15 @@ from umldiagrammer.UmlProjectIO import UmlProjectIO
 from umldiagrammer.UmlProjectPanel import UmlProjectPanel
 from umldiagrammer.actionsupervisor.ActionSupervisor import ActionSupervisor
 
-from umldiagrammer.data.LollipopCreationData import LollipopCreationData
 from umldiagrammer.data.ProjectDossier import ProjectDossier
 
-from umldiagrammer.menuHandlers.DiagrammerFileDropTarget import DiagrammerFileDropTarget
 from umldiagrammer.preferences.DiagrammerPreferences import DiagrammerPreferences
+from umldiagrammer.menuHandlers.DiagrammerFileDropTarget import DiagrammerFileDropTarget
 from umldiagrammer.preferences.ProjectHistoryDisplayType import ProjectHistoryDisplayType
 
+from umldiagrammer.pubsubengine.MessageType import MessageType
 from umldiagrammer.pubsubengine.AppPubSubEngine import AppPubSubEngine
 from umldiagrammer.pubsubengine.IAppPubSubEngine import IAppPubSubEngine
-from umldiagrammer.pubsubengine.MessageType import MessageType
 
 from umldiagrammer.toolbar.ToolBarCreator import ToolBarCreator
 from umldiagrammer.toolbar.ToolBarPosition import ToolBarPosition
@@ -105,82 +107,53 @@ class UmlDiagrammerAppFrame(SizedFrame):
     def __init__(self, applicationRestarter: Type[IApplicationRestarter]):
         self.logger: Logger = getLogger(__name__)
 
-        self._applicationRestarter: Type[IApplicationRestarter] = applicationRestarter
-        self._preferences:          DiagrammerPreferences       = DiagrammerPreferences()
-        self._umlPreferences:       UmlPreferences              = UmlPreferences()
+        self._applicationRestarter:        Type[IApplicationRestarter] = applicationRestarter
+        self._preferences:                 DiagrammerPreferences       = DiagrammerPreferences()
+        self._umlPreferences:              UmlPreferences              = UmlPreferences()
+        self._helpTextShown:               bool                        = False
+        self._overrideProgramExitSize:     bool                        = False
+        self._overrideProgramExitPosition: bool                        = False
+        self._tipsAlreadyDisplayed:        bool                        = False
+        self._umlNotebook:                 UmlNotebook                 = cast(UmlNotebook, None)
 
-        # Show full screen ?
         if self._preferences.fullScreen is True:
-
             super().__init__(parent=None, title='UML Diagrammer')
             self.Maximize(True)
             self.CentreOnScreen()
         else:
-            appSize = Size(self._preferences.startupSize.width, self._preferences.startupSize.height)
+            appSize:    Size = Size(self._preferences.startupSize.width, self._preferences.startupSize.height)
             frameStyle: int  = self._getFrameStyle()
-
             super().__init__(parent=None, title='UML Diagrammer', size=appSize, style=frameStyle)
 
-        sizedPanel: SizedPanel = self.GetContentsPane()
-        sizedPanel.SetSizerProps(expand=True, proportion=1)
+        self._configureContentsPane()
 
-        toolBarPosition: ToolBarPosition = self._preferences.toolBarPosition
-        if toolBarPosition in [ToolBarPosition.LEFT, ToolBarPosition.RIGHT]:
-            sizedPanel.SetSizerType('horizontal')
-        else:
-            sizedPanel.SetSizerType('vertical')
+        self._appPubSubEngine:  IAppPubSubEngine = AppPubSubEngine()
+        self._umlPubSubEngine:  IUmlPubSubEngine = UmlPubSubEngine()
+        self._actionSupervisor: ActionSupervisor = ActionSupervisor(
+            appPubSubEngine=self._appPubSubEngine,
+            umlPubSubEngine=self._umlPubSubEngine
+        )
 
-        self._umlNotebook: UmlNotebook = cast(UmlNotebook, None)
+        self._uiMenuCreator:    UIMenuCreator    = self._createApplicationMenuBar()
+        self._editMenu:         Menu             = self._uiMenuCreator.editMenu
+        self._extensionsPubSub: ExtensionsPubSub = self._uiMenuCreator.extensionsMenuHandler.extensionsPubSub
+        self._projectHistory:   ProjectHistory   = self._setupProjectHistory(uiMenuCreator=self._uiMenuCreator)
 
-        self._appPubSubEngine: IAppPubSubEngine = AppPubSubEngine()
-        self._umlPubSubEngine: IUmlPubSubEngine  = UmlPubSubEngine()
+        self._initializeFrameEventsAndDropTarget()
 
-        uiMenuCreator: UIMenuCreator = self._createApplicationMenuBar()
+        self._toolBarCreator: ToolBarCreator = self._createToolBar(uiMenuCreator=self._uiMenuCreator)
+        self._tb:             AuiToolBar     = self._toolBarCreator.toolBar
 
-        self._editMenu: Menu = uiMenuCreator.editMenu
-
-        # incestuous stuff going on here !!!
-        self._projectHistory: ProjectHistory = self._setupProjectHistory(fileMenu=uiMenuCreator.fileMenu)
-
-        uiMenuCreator.fileMenuHandler.fileHistory = self._projectHistory
-
-        self.CreateStatusBar(style=STB_DEFAULT_STYLE)  # should always do this when there's a resize border
-        self.SetAutoLayout(True)
-
-        self._toolBarCreator: ToolBarCreator = ToolBarCreator(self,
-                                                              fileMenuHandler=uiMenuCreator.fileMenuHandler,
-                                                              editMenuHandler=uiMenuCreator.editMenuHandler,
-                                                              newActionCallback=self._onNewAction
-                                                              )
-        self._tb: AuiToolBar = self._toolBarCreator.toolBar
-        self._tb.Realize()
-
-        self.SetDropTarget(DiagrammerFileDropTarget(appPubSubEngine=self._appPubSubEngine, ))
         self._subscribeToMessagesWeHandle()
         self._setApplicationPosition()
-
-        self._overrideProgramExitSize:     bool = False
-        self._overrideProgramExitPosition: bool = False
-        self._tipsAlreadyDisplayed:        bool = False
-        """
-        The above are set to `True` by the preferences dialog when the end-user either manually specifies
-        the size or position of the Diagrammer application.  If it is False, then normal end
-        of application logic prevails;  The preferences dialog sends this class an
-        event; To change the value
-        """
-        self._actionSupervisor: ActionSupervisor = ActionSupervisor(appPubSubEngine=self._appPubSubEngine, umlPubSubEngine=self._umlPubSubEngine)
         self.Show(True)
-
-        self.logger.debug(f'{self._tb.GetToolBitmapSize()=}')
-        self.Bind(EVT_ACTIVATE,       self._onActivate)
-        self.Bind(EVT_CLOSE,          self.Close)
-        self.Bind(EVT_WINDOW_DESTROY, self._onWindowDestroy)
-
-        uiMenuCreator.helpMenuHandler.setupPubSubTracing()
-        self._extensionsPubSub: ExtensionsPubSub = uiMenuCreator.extensionsMenuHandler.extensionsPubSub
-
-        self._uiMenuCreator: UIMenuCreator = uiMenuCreator
         self._setTestItems()
+
+    def _onClose(self, _event: CloseEvent):
+        """
+        Handle application frame close event.
+        """
+        self.Close()
 
     def Close(self, force: bool = False) -> bool:
         """
@@ -192,8 +165,8 @@ class UmlDiagrammerAppFrame(SizedFrame):
         if self._overrideProgramExitPosition is False:
             # Only save position we are not in full screen
             if self._preferences.centerAppOnStartup is False:
-                x, y = self.GetPosition()
-                pos: Position = Position(x=x, y=y)
+                currentPoint: Point = self.GetPosition()
+                pos: Position = Position(x=currentPoint.x, y=currentPoint.y)
                 self._preferences.startupPosition = pos
                 self.logger.info(f'Set new startup position: {pos}')
 
@@ -220,6 +193,28 @@ class UmlDiagrammerAppFrame(SizedFrame):
         DIAGRAMMER_IN_TEST_MODE.unlink(missing_ok=True)
 
         return True
+
+    def DoGiveHelp(self, text: str, show: bool):
+        """
+        Overrides wx.Frame.DoGiveHelp so AuiToolBar items without long-help
+        strings do not clear or overwrite active status bar prompts on mouse
+        motion or leave events, while preserving menu bar help text restoration.
+
+        Args:
+            text: Help text to display in the status bar
+            show: True when showing help text, False when clearing/restoring
+        """
+        if show is True:
+            if text != '':
+                self._helpTextShown = True
+                super().DoGiveHelp(text, True)
+            elif self._helpTextShown is True:
+                self._helpTextShown = False
+                super().DoGiveHelp('', False)
+        else:
+            if self._helpTextShown is True:
+                self._helpTextShown = False
+                super().DoGiveHelp('', False)
 
     def _onWindowDestroy(self, _event: WindowDestroyEvent):
         """
@@ -267,26 +262,6 @@ class UmlDiagrammerAppFrame(SizedFrame):
 
         self._displayProject(umlProject=umlProject)
 
-    def _createApplicationMenuBar(self):
-
-        uiMenuCreator: UIMenuCreator = UIMenuCreator(frame=self, appPubSubEngine=self._appPubSubEngine, umlPubSubEngine=self._umlPubSubEngine)
-
-        menuBar:        MenuBar = MenuBar()
-        fileMenu:       Menu    = uiMenuCreator.fileMenu
-        editMenu:       Menu    = uiMenuCreator.editMenu
-        extensionsMenu: Menu    = uiMenuCreator.extensionsMenu
-        helpMenu:       Menu    = uiMenuCreator.helpMenu
-
-        menuBar.Append(fileMenu,       'File')
-        menuBar.Append(editMenu,       'Edit')
-        menuBar.Append(extensionsMenu, 'Extensions')
-        menuBar.Append(helpMenu,       'Help')
-
-        self.SetMenuBar(menuBar)
-
-        return uiMenuCreator
-
-    # noinspection PyUnusedLocal
     def _onNewAction(self, event: CommandEvent):
         """
         The tool bar and associated menu selections activate this method;  The
@@ -299,12 +274,13 @@ class UmlDiagrammerAppFrame(SizedFrame):
         Args:
             event:
         """
-        currentAction: UIAction = ActionMap[event.GetId()]
+        eventId:       int      = event.GetId()
+        currentAction: UIAction = ActionMap[eventId]
 
-        self.logger.debug(f'Do an action {currentAction} --- TODO')
+        self.logger.debug(f'Do an action {currentAction}')
+        self._doToolSelect(toolId=eventId)
         self._actionSupervisor.currentAction = currentAction
-
-        self._doToolSelect(toolId=event.GetId())
+        self._toolBarCreator.updateSDToolTooltip(action=self._actionSupervisor.activeSDAction)
         wxYield()
 
     def _onActivate(self, event: ActivateEvent):
@@ -321,13 +297,6 @@ class UmlDiagrammerAppFrame(SizedFrame):
             pass
         else:
             self.logger.debug(f'Displaying Tips is not yet implemented.  And may never be!!')
-            #     # Display tips frame
-            #     prefs: DiagrammerPreferences = DiagrammerPreferences()
-            #     self.logger.debug(f'Show tips on startup: {self._prefs.showTipsOnStartup=}')
-            #     if prefs.showTipsOnStartup is True:
-            #         # noinspection PyUnusedLocal
-            #         tipsFrame: DlgTipsV2 = DlgTipsV2(self)
-            #         tipsFrame.Show(show=True)
             self._tipsAlreadyDisplayed = True
         event.Skip()    # Allow native wx activation processing to continue cleanly!
 
@@ -339,6 +308,7 @@ class UmlDiagrammerAppFrame(SizedFrame):
             toolId:  The ID of the icon to toggle
         """
         self._doToolSelect(toolId=toolId)
+        self._toolBarCreator.updateSDToolTooltip(action=self._actionSupervisor.activeSDAction)
 
     def _openProjectListener(self, umlProject: UmlProject):
         self._displayProject(umlProject=umlProject)
@@ -394,14 +364,13 @@ class UmlDiagrammerAppFrame(SizedFrame):
             self._projectHistory.AddFileToHistory(filename=savedPath)
 
     def _updateApplicationStatusListener(self, message: str):
-        self.logger.debug(f'{message=}')
-        self.SetStatusText(message)
+
+        resolvedMessage: str = self._actionSupervisor.resolveStatusMessage(message=message)
+        self.logger.debug(f'{resolvedMessage=}')
+        self.SetStatusText(resolvedMessage)
 
     def _overrideProgramExitPositionListener(self):
         self._overrideProgramExitPosition = True
-
-    def _lollipopCreationRequestListener(self, lollipopCreationData: LollipopCreationData):
-        self._actionSupervisor.createLollipopInterface(lollipopCreationData=lollipopCreationData)
 
     def _noOpenProjectsListener(self):
         self._toolBarCreator.disableToolBar()
@@ -422,90 +391,25 @@ class UmlDiagrammerAppFrame(SizedFrame):
         self.Close()
         self._applicationRestarter.restart()
 
-    def _subscribeToMessagesWeHandle(self):
-
-        self._appPubSubEngine.subscribe(messageType=MessageType.OPEN_PROJECT,    uniqueId=APPLICATION_FRAME_ID, listener=self._openProjectListener)
-        self._appPubSubEngine.subscribe(messageType=MessageType.SAVE_PROJECT,    uniqueId=APPLICATION_FRAME_ID, listener=self._saveProjectListener)
-        self._appPubSubEngine.subscribe(messageType=MessageType.SAVE_AS_PROJECT, uniqueId=APPLICATION_FRAME_ID, listener=self._saveAsProjectListener)
-        self._appPubSubEngine.subscribe(messageType=MessageType.SELECT_TOOL,     uniqueId=APPLICATION_FRAME_ID, listener=self._selectToolListener)
-
-        self._appPubSubEngine.subscribe(messageType=MessageType.UPDATE_APPLICATION_STATUS_MSG,  uniqueId=APPLICATION_FRAME_ID, listener=self._updateApplicationStatusListener)
-        self._appPubSubEngine.subscribe(messageType=MessageType.OVERRIDE_PROGRAM_EXIT_POSITION, uniqueId=APPLICATION_FRAME_ID, listener=self._overrideProgramExitPositionListener)
-
-        self._appPubSubEngine.subscribe(messageType=MessageType.LOLLIPOP_CREATION_REQUEST, uniqueId=APPLICATION_FRAME_ID, listener=self._lollipopCreationRequestListener)
-
-        self._appPubSubEngine.subscribe(messageType=MessageType.REGISTER_NEW_FRAME,           uniqueId=APPLICATION_FRAME_ID, listener=self._registerNewFrameListener)
-        self._appPubSubEngine.subscribe(messageType=MessageType.SAVE_NAMED_PROJECT,           uniqueId=APPLICATION_FRAME_ID, listener=self._saveNamedProjectListener)
-        self._appPubSubEngine.subscribe(messageType=MessageType.NO_OPEN_PROJECTS,             uniqueId=APPLICATION_FRAME_ID, listener=self._noOpenProjectsListener)
-        self._appPubSubEngine.subscribe(messageType=MessageType.RESTART_APPLICATION_REQUEST,  uniqueId=APPLICATION_FRAME_ID, listener=self._restartApplicationListener)
-
-    def _getFrameStyle(self) -> int:
-        """
-        wxPython 4.2.4 update:  using FRAME_TOOL_WINDOW causes the title to be above the toolbar
-        in production mode use FRAME_TOOL_WINDOW
-
-        Note:  Getting the environment variable from the plist dictionary (LSEnvironment) only works
-        by double-clicking on the built application;  We simulate that with a PyCharm custom Run/Debug
-        configuration
-
-        Returns:  An appropriate frame style
-        """
-        # appModeStr: Optional[str] = osGetEnv(DiagrammerTypes.APP_MODE)
-
-        # if appModeStr is None:
-        #     appMode: bool = False
-        # else:
-        #     appMode = SecureConversions.secureBoolean(appModeStr)
-        frameStyle: int  = DEFAULT_FRAME_STYLE
-        # if appMode is True:
-        #     frameStyle = frameStyle | FRAME_TOOL_WINDOW
-
-        return frameStyle
-
-    def _setupProjectHistory(self, fileMenu: Menu) -> ProjectHistory:
-        """
-        The file is at ~/Library/Preferences/umlDiagrammerRecentProjects.ini
-        Args:
-            fileMenu: The file menu object
-
-        Returns:  A FileHistory object
-        """
-        projectHistory: ProjectHistory           = ProjectHistory(idBase=ID_FILE1)
-        fhStyle:        FileHistoryMenuPathStyle = ProjectHistoryDisplayType.toWxMenuPathStyle(self._preferences.fileHistoryDisplay)
-        projectHistory.SetMenuPathStyle(style=fhStyle)
-
-        fileHistoryConfiguration: ProjectHistoryConfiguration = ProjectHistoryConfiguration(appName=APPLICATION_NAME,
-                                                                                            vendorName=VENDOR_NAME,
-                                                                                            localFilename=PROJECT_HISTORY_BASE_FILENAME)
-
-        projectHistory.UseMenu(fileMenu)
-        projectHistory.Load(fileHistoryConfiguration)
-
-        self.logger.debug(f'{fileHistoryConfiguration.GetPath()=}')
-
-        return projectHistory
-
-    def _setApplicationPosition(self):
-        """
-        Observe preferences how to set the application position
-
-        """
-        if self._preferences.fullScreen is False:
-            if self._preferences.centerAppOnStartup is True:
-                self.Center(BOTH)  # Center on the screen
-            else:
-                appPosition: Position = self._preferences.startupPosition
-                self.SetPosition(pt=Point(x=appPosition.x, y=appPosition.y))
-
     def _doToolSelect(self, toolId: int):
 
         toolBar:    AuiToolBar = self._toolBarCreator.toolBar
-        toolBarIds: List[int] = self._toolBarCreator.toolBarIds
+        toolBarIds: List[int]  = self._toolBarCreator.toolBarIds
+
+        effectiveToolId: int = toolId
+        if toolId in SD_DROPDOWN_TOOL_IDS:
+            effectiveToolId = UIIdentifiers.ID_SD_MESSAGE
 
         for deselectedToolId in toolBarIds:
             toolBar.ToggleTool(deselectedToolId, False)
+        toolBar.SetToolSticky(UIIdentifiers.ID_SD_MESSAGE, False)
 
-        toolBar.ToggleTool(toolId, True)
+        if effectiveToolId == UIIdentifiers.ID_SD_MESSAGE:
+            toolBar.SetToolSticky(UIIdentifiers.ID_SD_MESSAGE, True)
+        else:
+            toolBar.ToggleTool(effectiveToolId, True)
+
+        toolBar.Refresh(False)
 
     def _displayProject(self, umlProject: UmlProject):
         """
@@ -569,24 +473,6 @@ class UmlDiagrammerAppFrame(SizedFrame):
 
         self._actionSupervisor.registerNewFrame(frameId=frameId)
 
-    def _setTestItems(self):
-        """
-        If we are in test mode:
-
-        * Override user application positioning
-        * Set the running indicator file
-
-        """
-        if self._preferences.inTestMode is True:
-            testPosition: Position   = self._preferences.testPosition
-            testSize:     Dimensions = self._preferences.testSize
-
-            self.SetPosition(pt=Point(x=testPosition.x, y=testPosition.y))
-            self.SetSize(width=testSize.width, height=testSize.height)
-
-            iAmRunningPath: Path = Path(DIAGRAMMER_IN_TEST_MODE)
-            iAmRunningPath.touch()
-
     def _manuallyDockToolBar(self, sizedPanel: SizedPanel):
         """
         Manually docks the toolbar within the contents sizer for trailing positions.
@@ -602,3 +488,140 @@ class UmlDiagrammerAppFrame(SizedFrame):
             contentsSizer.Detach(self._tb)
             contentsSizer.Add(self._tb, 0, EXPAND)
             sizedPanel.Layout()
+
+    def _getFrameStyle(self) -> int:
+        """
+        wxPython 4.2.4 update:  using FRAME_TOOL_WINDOW causes the title to be above the toolbar
+        in production mode use FRAME_TOOL_WINDOW
+
+        Note:  Getting the environment variable from the plist dictionary (LSEnvironment) only works
+        by double-clicking on the built application;  We simulate that with a PyCharm custom Run/Debug
+        configuration
+
+        Returns:  An appropriate frame style
+        """
+        frameStyle: int = DEFAULT_FRAME_STYLE
+        return frameStyle
+
+    def _configureContentsPane(self):
+        sizedPanel: SizedPanel = self.GetContentsPane()
+        sizedPanel.SetSizerProps(expand=True, proportion=1)
+
+        toolBarPosition: ToolBarPosition = self._preferences.toolBarPosition
+        if toolBarPosition in [ToolBarPosition.LEFT, ToolBarPosition.RIGHT]:
+            sizedPanel.SetSizerType('horizontal')
+        else:
+            sizedPanel.SetSizerType('vertical')
+
+    def _createApplicationMenuBar(self) -> UIMenuCreator:
+
+        uiMenuCreator: UIMenuCreator = UIMenuCreator(frame=self, appPubSubEngine=self._appPubSubEngine, umlPubSubEngine=self._umlPubSubEngine)
+
+        menuBar:        MenuBar = MenuBar()
+        fileMenu:       Menu    = uiMenuCreator.fileMenu
+        editMenu:       Menu    = uiMenuCreator.editMenu
+        extensionsMenu: Menu    = uiMenuCreator.extensionsMenu
+        helpMenu:       Menu    = uiMenuCreator.helpMenu
+
+        menuBar.Append(fileMenu,       'File')
+        menuBar.Append(editMenu,       'Edit')
+        menuBar.Append(extensionsMenu, 'Extensions')
+        menuBar.Append(helpMenu,       'Help')
+
+        self.SetMenuBar(menuBar)
+        uiMenuCreator.helpMenuHandler.setupPubSubTracing()
+
+        return uiMenuCreator
+
+    def _setupProjectHistory(self, uiMenuCreator: UIMenuCreator) -> ProjectHistory:
+        """
+        The file is at ~/Library/Preferences/umlDiagrammerRecentProjects.ini
+        Args:
+            uiMenuCreator: Menu creator providing fileMenu and fileMenuHandler
+
+        Returns:  A FileHistory object
+        """
+        projectHistory: ProjectHistory           = ProjectHistory(idBase=ID_FILE1)
+        fhStyle:        FileHistoryMenuPathStyle = ProjectHistoryDisplayType.toWxMenuPathStyle(self._preferences.fileHistoryDisplay)
+        projectHistory.SetMenuPathStyle(style=fhStyle)
+
+        fileHistoryConfiguration: ProjectHistoryConfiguration = ProjectHistoryConfiguration(
+            appName=APPLICATION_NAME,
+            vendorName=VENDOR_NAME,
+            localFilename=PROJECT_HISTORY_BASE_FILENAME
+        )
+
+        projectHistory.UseMenu(uiMenuCreator.fileMenu)
+        projectHistory.Load(fileHistoryConfiguration)
+        uiMenuCreator.fileMenuHandler.fileHistory = projectHistory
+
+        self.logger.debug(f'{fileHistoryConfiguration.GetPath()=}')
+
+        return projectHistory
+
+    def _initializeFrameEventsAndDropTarget(self):
+        self.CreateStatusBar(style=STB_DEFAULT_STYLE)
+        self.SetAutoLayout(True)
+        self.SetDropTarget(DiagrammerFileDropTarget(appPubSubEngine=self._appPubSubEngine))
+
+        self.Bind(EVT_ACTIVATE,       self._onActivate)
+        self.Bind(EVT_CLOSE,          self._onClose)
+        self.Bind(EVT_WINDOW_DESTROY, self._onWindowDestroy)
+
+    def _createToolBar(self, uiMenuCreator: UIMenuCreator) -> ToolBarCreator:
+
+        toolBarCreator: ToolBarCreator = ToolBarCreator(
+            self,
+            fileMenuHandler=uiMenuCreator.fileMenuHandler,
+            editMenuHandler=uiMenuCreator.editMenuHandler,
+            newActionCallback=self._onNewAction,
+            actionSupervisor=self._actionSupervisor
+        )
+        toolBarCreator.toolBar.Realize()
+        self.logger.debug(f'{toolBarCreator.toolBar.GetToolBitmapSize()=}')
+        return toolBarCreator
+
+    def _subscribeToMessagesWeHandle(self):
+
+        self._appPubSubEngine.subscribe(messageType=MessageType.OPEN_PROJECT,    uniqueId=APPLICATION_FRAME_ID, listener=self._openProjectListener)
+        self._appPubSubEngine.subscribe(messageType=MessageType.SAVE_PROJECT,    uniqueId=APPLICATION_FRAME_ID, listener=self._saveProjectListener)
+        self._appPubSubEngine.subscribe(messageType=MessageType.SAVE_AS_PROJECT, uniqueId=APPLICATION_FRAME_ID, listener=self._saveAsProjectListener)
+        self._appPubSubEngine.subscribe(messageType=MessageType.SELECT_TOOL,     uniqueId=APPLICATION_FRAME_ID, listener=self._selectToolListener)
+
+        self._appPubSubEngine.subscribe(messageType=MessageType.UPDATE_APPLICATION_STATUS_MSG,  uniqueId=APPLICATION_FRAME_ID, listener=self._updateApplicationStatusListener)
+        self._appPubSubEngine.subscribe(messageType=MessageType.OVERRIDE_PROGRAM_EXIT_POSITION, uniqueId=APPLICATION_FRAME_ID, listener=self._overrideProgramExitPositionListener)
+
+        self._appPubSubEngine.subscribe(messageType=MessageType.REGISTER_NEW_FRAME,           uniqueId=APPLICATION_FRAME_ID, listener=self._registerNewFrameListener)
+        self._appPubSubEngine.subscribe(messageType=MessageType.SAVE_NAMED_PROJECT,           uniqueId=APPLICATION_FRAME_ID, listener=self._saveNamedProjectListener)
+        self._appPubSubEngine.subscribe(messageType=MessageType.NO_OPEN_PROJECTS,             uniqueId=APPLICATION_FRAME_ID, listener=self._noOpenProjectsListener)
+        self._appPubSubEngine.subscribe(messageType=MessageType.RESTART_APPLICATION_REQUEST,  uniqueId=APPLICATION_FRAME_ID, listener=self._restartApplicationListener)
+
+    def _setApplicationPosition(self):
+        """
+        Position the application frame according to user preferences.
+        """
+        if self._preferences.fullScreen is False:
+            if self._preferences.centerAppOnStartup is True:
+                self.Center(BOTH)  # Center on the screen
+            else:
+                appPosition: Position = self._preferences.startupPosition
+                self.SetPosition(pt=Point(x=appPosition.x, y=appPosition.y))
+
+    def _setTestItems(self):
+        """
+        If we are in test mode:
+
+        * Override user application positioning
+        * Create the running indicator file
+        * Create the running indicator file
+
+        """
+        if self._preferences.inTestMode is True:
+            testPosition: Position   = self._preferences.testPosition
+            testSize:     Dimensions = self._preferences.testSize
+
+            self.SetPosition(pt=Point(x=testPosition.x, y=testPosition.y))
+            self.SetSize(width=testSize.width, height=testSize.height)
+
+            iAmRunningPath: Path = Path(DIAGRAMMER_IN_TEST_MODE)
+            iAmRunningPath.touch()

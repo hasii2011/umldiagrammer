@@ -19,6 +19,7 @@ from umlio.IOTypes import UmlDocumentType
 
 from umldiagrammer.DiagrammerTypes import APPLICATION_FRAME_ID
 from umldiagrammer.DiagrammerTypes import EDIT_MENU_HANDLER_ID
+from umldiagrammer.DiagrammerTypes import ACTION_SUPERVISOR_ID
 from umldiagrammer.DiagrammerTypes import FrameIdMap
 from umldiagrammer.DiagrammerTypes import NOTEBOOK_ID
 
@@ -157,6 +158,10 @@ class UmlProjectPanel(SplitterWindow):
                                           uniqueId=EDIT_MENU_HANDLER_ID,
                                           activeFrameId=self.currentUmlFrameId
                                           )
+        self._appPubSubEngine.sendMessage(messageType=MessageType.ACTIVE_DOCUMENT_CHANGED,
+                                          uniqueId=ACTION_SUPERVISOR_ID,
+                                          activeFrame=self.currentFrame
+                                          )
         self._appPubSubEngine.sendMessage(messageType=MessageType.REGISTER_NEW_FRAME,
                                           uniqueId=APPLICATION_FRAME_ID,
                                           frameId=self.currentUmlFrameId
@@ -187,6 +192,10 @@ class UmlProjectPanel(SplitterWindow):
         self._appPubSubEngine.sendMessage(messageType=MessageType.ACTIVE_DOCUMENT_CHANGED,
                                           uniqueId=EDIT_MENU_HANDLER_ID,
                                           activeFrameId=self.currentUmlFrameId
+                                          )
+        self._appPubSubEngine.sendMessage(messageType=MessageType.ACTIVE_DOCUMENT_CHANGED,
+                                          uniqueId=ACTION_SUPERVISOR_ID,
+                                          activeFrame=self.currentFrame
                                           )
 
     def _documentNameChangedListener(self, oldDocumentTitle: UmlDocumentTitle, newDocumentTitle: UmlDocumentTitle):

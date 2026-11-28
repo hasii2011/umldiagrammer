@@ -29,6 +29,7 @@ FrameIdMap = NewType('FrameIdMap', Dict[FrameId, ClassDiagramFrame | UseCaseDiag
 APPLICATION_FRAME_ID: UniqueId = UniqueId('FEED ZOMBIES')
 EDIT_MENU_HANDLER_ID: UniqueId = UniqueId('REALITY DENIAL')
 NOTEBOOK_ID:          UniqueId = UniqueId('SURRENDER MONKEYS')
+ACTION_SUPERVISOR_ID: UniqueId = UniqueId('CAT HERDER')
 
 UmlShapeGenre = UmlActor | UmlNote | UmlText | UmlUseCase | UmlClass
 UmlLinkGenre  = UmlInheritance | UmlInterface | UmlAssociation | UmlComposition | UmlAggregation
