@@ -175,11 +175,6 @@ class UmlDiagrammerAppFrame(SizedFrame):
 
             if self._overrideProgramExitSize is False:
                 ourSize: Size = self.GetSize()
-
-                # See issue https://github.com/hasii2011/umldiagrammer/issues/3q1
-                # I need to check this on a larger monitor;
-                # This does not seem to be needed anymore since I change the frame style
-                # self._preferences.startupSize = Dimensions(width=ourSize.GetWidth(), height=ourSize.GetHeight() - HACK_ADJUST_EXIT_HEIGHT)
                 self._preferences.startupSize = Dimensions(width=ourSize.GetWidth(), height=ourSize.GetHeight())
                 self.logger.info(f'Set new startup size: {ourSize}')
 
