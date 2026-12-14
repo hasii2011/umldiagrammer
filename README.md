@@ -5,7 +5,14 @@
 [![GitHub Copilot: No](https://img.shields.io/badge/GitHub_Copilot-No-red?logo=github&style=flat-square)](https://github.com/hasii2011/code-ally-basic/wiki/GitHub-Copilot)
 
 # Introduction
-UML Diagrammer is primarily a class diagram creator and editor. It specializes in importing Python code and automatically creating class diagrams. In order to support large systems, it includes several auto-layout and auto-line-routing capabilities. These are provided by its robust extension system.
+UML Diagrammer is a UML diagram creator and editor supporting both **class diagrams** and **sequence diagrams**.  It specializes in importing Python code and automatically creating class diagrams, while also providing interactive sequence diagram creation and editing.  In order to support large systems, it includes several auto-layout and auto-line-routing capabilities provided by its robust extension system.
+
+## What's New in [Release 0.6.0](https://github.com/hasii2011/umldiagrammer/releases/tag/0.6.0)
+- **Sequence Diagram Creation & Modification:** Full support for creating and editing basic and advanced sequence diagrams, including a preference for "sticky" sequence diagram creation.
+- **UML Extensions Preferences Panel:** Dedicated preferences panel for managing UML extensions with built-in application restart support.
+- **Engine & UI Enhancements:** Integrated `umlshapes` 5.4.0, updated toolbar icon sizing, and improved shape movement commands.
+- **CI & macOS Release Packaging:** Automated CI builds and macOS release packaging.
+- **Bug Fixes:** Fixed startup window height growing on exit, new-project file history entries, and dark mode About dialog display.
 
 ---
 
